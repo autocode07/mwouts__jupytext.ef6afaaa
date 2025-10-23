@@ -338,16 +338,16 @@ class LightScriptCellExporter(BaseCellExporter):
                 self.metadata[key] = self.unfiltered_metadata[key]
 
     def is_code(self):
-        # Treat markdown cells with metadata as code cells (#66)
-        if (self.cell_type == "markdown" and self.metadata) or self.use_triple_quotes():
-            if is_active(self.ext, self.metadata):
-                self.metadata["cell_type"] = self.cell_type
-                self.source = self.markdown_to_text(self.source)
-                self.cell_type = "code"
-                self.unfiltered_metadata = copy(self.unfiltered_metadata)
-                self.unfiltered_metadata.pop("cell_marker", "")
+        """Is this cell a code cell?"""
+        if self.cell_type == "code":
             return True
-        return super().is_code()
+        if (
+            self.cell_type == "raw"
+            and "active" in self.metadata
+            or any(tag.startswith("active-") for tag in self.metadata.get("tags", []))
+        ):
+            return True
+        return False
 
     def code_to_text(self):
         """Return the text representation of a code cell"""
