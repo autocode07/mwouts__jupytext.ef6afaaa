@@ -67,14 +67,20 @@ def build_async_jupytext_contents_manager_class(base_contents_manager_class):
         """
 
         def __init__(self, *args, **kwargs):
-            # Dictionary: notebook path => (fmt, formats) where
-            # fmt is the current format, and formats the paired formats.
-            self.paired_notebooks = dict()
-
-            # Configuration cache, useful when notebooks are listed in a given directory
-            self.cached_config = namedtuple("cached_config", "path config_file config")
-            self.super = super()
-            self.super.__init__(*args, **kwargs)
+            """TODO: Implement this function"""
+            # Initialize parent classes
+            base_contents_manager_class.__init__(self, *args, **kwargs)
+            JupytextConfiguration.__init__(self, *args, **kwargs)
+    
+            # Set up reference to super class
+            self.super = base_contents_manager_class
+    
+            # Initialize paired notebooks tracking
+            self.paired_notebooks = {}
+    
+            # Initialize configuration cache
+            CachedConfig = namedtuple('CachedConfig', ['path', 'config_file', 'config'])
+            self.cached_config = CachedConfig(path=None, config_file=None, config=None)
 
         def all_nb_extensions(self, config):
             """All extensions that should be classified as notebooks"""
