@@ -374,12 +374,8 @@ def myst_to_notebook(
     return notebook
 
 
-def notebook_to_myst(
-    nb,
-    code_directive=CODE_DIRECTIVE,
-    raw_directive=RAW_DIRECTIVE,
-    default_lexer=None,
-):
+def notebook_to_myst(nb, code_directive=CODE_DIRECTIVE, raw_directive=
+    RAW_DIRECTIVE, default_lexer=None):
     """Parse a notebook to a MyST formatted text document.
 
     :param nb: the notebook to parse
@@ -388,59 +384,82 @@ def notebook_to_myst(
     :param default_lexer: a lexer name to use for annotating code cells
         (if ``nb.metadata.language_info.pygments_lexer`` is not available)
     """
-    raise_if_myst_is_not_available()
-    string = ""
-
-    nb_metadata = from_nbnode(nb.metadata)
-
-    # we add the pygments lexer as a directive argument, for use by syntax highlighters
-    pygments_lexer = nb_metadata.get("language_info", {}).get("pygments_lexer", None)
-    if pygments_lexer is None:
-        pygments_lexer = default_lexer
-
-    if nb_metadata:
-        string += dump_yaml_blocks(nb_metadata, compact=False)
-
-    last_cell_md = False
-    for i, cell in enumerate(nb.cells):
-        if cell.cell_type == "markdown":
-            metadata = from_nbnode(cell.metadata)
-            if metadata or last_cell_md:
-                if metadata:
-                    string += f"\n+++ {json.dumps(metadata)}\n"
-                else:
-                    string += "\n+++\n"
-            string += "\n" + cell.source
-            if not cell.source.endswith("\n"):
-                string += "\n"
-            last_cell_md = True
-
-        elif cell.cell_type in ["code", "raw"]:
-            cell_delimiter = three_backticks_or_more(cell.source.splitlines())
-            string += "\n{}{}".format(
-                cell_delimiter,
-                code_directive if cell.cell_type == "code" else raw_directive,
-            )
-            if pygments_lexer and cell.cell_type == "code":
-                string += f" {pygments_lexer}"
-            string += "\n"
-            metadata = from_nbnode(cell.metadata)
-            if metadata:
-                string += dump_yaml_blocks(metadata)
-            elif cell.source.startswith("---") or cell.source.startswith(":"):
-                string += "\n"
-            string += cell.source
-            if not cell.source.endswith("\n"):
-                string += "\n"
-            string += cell_delimiter + "\n"
-            last_cell_md = False
-
-        else:
-            raise NotImplementedError(f"cell {i}, type: {cell.cell_type}")
-
-    if not nb_metadata:
-        # remove initial blank line
-        assert string.startswith("\n")
-        string = string[1:]
-
-    return string.rstrip() + "\n"
+    # Convert notebook metadata to dict and prepare front matter
+    text_repr = []
+    
+    # Add YAML front matter if notebook has metadata
+    if nb.metadata:
+        metadata_dict = from_nbnode(nb.metadata)
+        if metadata_dict:
+            text_repr.append(dump_yaml_blocks(metadata_dict, compact=False))
+    
+    # Determine the lexer to use for code cells
+    lexer = default_lexer
+    if hasattr(nb.metadata, 'language_info') and nb.metadata.language_info:
+        if hasattr(nb.metadata.language_info, 'pygments_lexer'):
+            lexer = nb.metadata.language_info.pygments_lexer
+        elif hasattr(nb.metadata.language_info, 'name'):
+            lexer = nb.metadata.language_info.name
+    
+    # Process each cell
+    for cell in nb.cells:
+        if cell.cell_type == 'markdown':
+            # Add cell metadata if present
+            if cell.metadata:
+                metadata_dict = from_nbnode(cell.metadata)
+                if metadata_dict:
+                    # Add cell metadata as a myst block break
+                    text_repr.append(f"+++{json.dumps(metadata_dict, separators=(',', ':'))}+++\n\n")
+            
+            # Add markdown content
+            if cell.source:
+                text_repr.append(cell.source.rstrip() + '\n\n')
+        
+        elif cell.cell_type == 'code':
+            # Determine number of backticks needed
+            backticks = three_backticks_or_more(cell.source)
+            
+            # Start code directive
+            lexer_suffix = f" {lexer}" if lexer else ""
+            text_repr.append(f"{backticks}{code_directive}{lexer_suffix}\n")
+            
+            # Add cell metadata if present
+            if cell.metadata:
+                metadata_dict = from_nbnode(cell.metadata)
+                if metadata_dict:
+                    text_repr.append(dump_yaml_blocks(metadata_dict, compact=True))
+            
+            # Add source code
+            if cell.source:
+                text_repr.append(cell.source)
+                if not cell.source.endswith('\n'):
+                    text_repr.append('\n')
+            
+            # Close code directive
+            text_repr.append(f"{backticks}\n\n")
+        
+        elif cell.cell_type == 'raw':
+            # Determine number of backticks needed
+            backticks = three_backticks_or_more(cell.source)
+            
+            # Start raw directive
+            text_repr.append(f"{backticks}{raw_directive}\n")
+            
+            # Add cell metadata if present
+            if cell.metadata:
+                metadata_dict = from_nbnode(cell.metadata)
+                if metadata_dict:
+                    text_repr.append(dump_yaml_blocks(metadata_dict, compact=True))
+            
+            # Add raw content
+            if cell.source:
+                text_repr.append(cell.source)
+                if not cell.source.endswith('\n'):
+                    text_repr.append('\n')
+            
+            # Close raw directive
+            text_repr.append(f"{backticks}\n\n")
+    
+    # Join all parts and clean up trailing whitespace
+    result = ''.join(text_repr).rstrip()
+    return result + '\n' if result else ''
