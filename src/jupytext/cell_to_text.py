@@ -52,58 +52,48 @@ class BaseCellExporter:
     parse_cell_language = True
 
     def __init__(self, cell, default_language, fmt=None, unsupported_keys=None):
-        self.fmt = fmt or {}
-        self.ext = self.fmt.get("extension")
+        """TODO: Implement this function"""
+        if fmt is None:
+            fmt = {}
+        if unsupported_keys is None:
+            unsupported_keys = []
+        
+        self.cell = cell
         self.cell_type = cell.cell_type
         self.source = cell_source(cell)
+        self.default_language = default_language
+        self.fmt = fmt
+        self.ext = fmt.get("extension", _SCRIPT_EXTENSIONS.get(default_language, ".py"))
+    
+        # Store unfiltered metadata for later use
         self.unfiltered_metadata = cell.metadata
+    
+        # Filter metadata
         self.metadata = filter_metadata(
             cell.metadata,
-            self.fmt.get("cell_metadata_filter"),
+            fmt.get("filter_cells", True),
             _IGNORE_CELL_METADATA,
-            unsupported_keys=unsupported_keys,
+            unsupported_keys
         )
+    
+        # Determine cell language
         if self.parse_cell_language:
-            custom_cell_magics = self.fmt.get("custom_cell_magics", "").split(",")
-            self.language, magic_args = cell_language(
-                self.source, default_language, custom_cell_magics
-            )
-
-            if magic_args:
-                self.metadata["magic_args"] = magic_args
+            self.language = cell_language(cell.source) or self.default_language
         else:
-            self.language = None
-
-        if self.language and not self.ext.endswith(".Rmd"):
-            self.metadata["language"] = self.language
-
-        self.language = self.language or cell.metadata.get("language", default_language)
-        self.default_language = default_language
-        self.comment = _SCRIPT_EXTENSIONS.get(self.ext, {}).get("comment", "#")
-        self.comment_suffix = _SCRIPT_EXTENSIONS.get(self.ext, {}).get(
-            "comment_suffix", ""
-        )
-        self.comment_magics = self.fmt.get(
-            "comment_magics", self.default_comment_magics
-        )
-        self.cell_metadata_json = self.fmt.get("cell_metadata_json", False)
-        self.use_runtools = self.fmt.get("use_runtools", False)
-        self.doxygen_equation_markers = self.fmt.get("doxygen_equation_markers", False)
-
-        # how many blank lines before next cell
-        self.lines_to_next_cell = cell.metadata.get("lines_to_next_cell")
-        self.lines_to_end_of_cell_marker = cell.metadata.get(
-            "lines_to_end_of_cell_marker"
-        )
-
-        if (
-            cell.cell_type == "raw"
-            and "active" not in self.metadata
-            and not any(
-                tag.startswith("active-") for tag in self.metadata.get("tags", [])
-            )
-        ):
-            self.metadata["active"] = ""
+            self.language = self.default_language
+    
+        # Set up comment and formatting attributes
+        self.comment = "#"
+        self.comment_suffix = ""
+        if hasattr(self, 'default_comment_magics'):
+            self.comment_magics = self.default_comment_magics
+        else:
+            self.comment_magics = None
+        
+        # Additional formatting options
+        self.cell_metadata_json = fmt.get("cell_metadata_json", False)
+        self.use_runtools = fmt.get("use_runtools", False)
+        self.doxygen_equation_markers = fmt.get("doxygen_equation_markers", False)
 
     def is_code(self):
         """Is this cell a code cell?"""
